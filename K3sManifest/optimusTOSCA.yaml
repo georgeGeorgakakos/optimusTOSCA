@@ -1,0 +1,290 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# optimusTOSCA — Swarmchestrate TOSCA v2.0 Blueprint Parser
+# K3s / Kubernetes Manifest
+#
+# Author  : George Georgakakos — Swarmchestrate Project
+# License : MIT
+#
+# Deploy  : kubectl apply -f k3s-manifest.yaml
+# Delete  : kubectl delete -f k3s-manifest.yaml
+# ═══════════════════════════════════════════════════════════════════════════════
+
+---
+# ── Namespace ──────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: swarmchestrate
+  labels:
+    app.kubernetes.io/name: optimustosca
+    app.kubernetes.io/part-of: swarmchestrate
+    app.kubernetes.io/managed-by: kubectl
+
+---
+# ── ConfigMap — Nginx configuration ───────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: optimustosca-nginx-config
+  namespace: swarmchestrate
+  labels:
+    app.kubernetes.io/name: optimustosca
+    app.kubernetes.io/component: config
+data:
+  nginx.conf: |
+    server {
+        listen       80;
+        server_name  _;
+
+        root   /usr/share/nginx/html;
+        index  index.html;
+
+        # SPA fallback — all routes return index.html
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        # Cache hashed JS/CSS assets aggressively (Vite adds content hashes)
+        location ~* \.(js|css|woff|woff2|ttf|otf|eot)$ {
+            expires 1y;
+            add_header Cache-Control "public, immutable";
+            access_log off;
+        }
+
+        # Cache images and SVGs
+        location ~* \.(png|jpg|jpeg|gif|svg|ico|webp)$ {
+            expires 6M;
+            add_header Cache-Control "public";
+            access_log off;
+        }
+
+        # Security headers
+        add_header X-Frame-Options        "SAMEORIGIN"    always;
+        add_header X-Content-Type-Options "nosniff"       always;
+        add_header X-XSS-Protection       "1; mode=block" always;
+
+        # Gzip compression
+        gzip            on;
+        gzip_types      text/plain text/css application/javascript
+                        application/json image/svg+xml;
+        gzip_min_length 1024;
+    }
+
+---
+# ── Deployment ─────────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: optimustosca
+  namespace: swarmchestrate
+  labels:
+    app.kubernetes.io/name: optimustosca
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/component: frontend
+    app.kubernetes.io/part-of: swarmchestrate
+    app.kubernetes.io/managed-by: kubectl
+  annotations:
+    deployment.kubernetes.io/description: "Swarmchestrate TOSCA v2.0 Blueprint Parser"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: optimustosca
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0 # zero-downtime rolling update
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: optimustosca
+        app.kubernetes.io/version: "1.0.0"
+        app.kubernetes.io/component: frontend
+      annotations:
+        # Force pod restart when nginx config changes
+        checksum/config: "optimustosca-nginx-config"
+    spec:
+      # ── Security context ────────────────────────────────────────────────────
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101 # nginx user
+        runAsGroup: 101
+        fsGroup: 101
+
+      # ── Containers ──────────────────────────────────────────────────────────
+      containers:
+        - name: optimustosca
+          # Replace with your registry image after pushing:
+          #   docker build -t your-registry/optimustosca:1.0.0 .
+          #   docker push your-registry/optimustosca:1.0.0
+          image: optimustosca:1.0.0
+          imagePullPolicy: IfNotPresent # use Never if loading image locally into k3s
+
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+
+          # ── Volume mount — inject nginx config ──────────────────────────────
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: nginx.conf
+              readOnly: true
+
+          # ── Resource limits ─────────────────────────────────────────────────
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+
+          # ── Health checks ───────────────────────────────────────────────────
+          livenessProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+
+          startupProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12 # allows up to 60s for startup
+
+          # ── Container security ──────────────────────────────────────────────
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false # nginx writes tmp files
+            capabilities:
+              drop:
+                - ALL
+
+      # ── Volumes ─────────────────────────────────────────────────────────────
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: optimustosca-nginx-config
+
+      # ── Scheduling ──────────────────────────────────────────────────────────
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+
+      # Spread replicas across nodes if available
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: optimustosca
+
+---
+# ── Service ────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: optimustosca
+  namespace: swarmchestrate
+  labels:
+    app.kubernetes.io/name: optimustosca
+    app.kubernetes.io/component: frontend
+    app.kubernetes.io/part-of: swarmchestrate
+  annotations:
+    service.kubernetes.io/description: "HTTP service for TOSCA Blueprint Parser"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: optimustosca
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+
+---
+# ── Ingress — K3s Traefik (default ingress controller) ────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: optimustosca
+  namespace: swarmchestrate
+  labels:
+    app.kubernetes.io/name: optimustosca
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: swarmchestrate
+  annotations:
+    # ── Traefik annotations (K3s default) ────────────────────────────────────
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    # Uncomment below for HTTPS via Let's Encrypt (requires cert-manager):
+    # traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  # ingressClassName: traefik   # uncomment if K3s requires explicit class
+  rules:
+    - host: tosca.swarmchestrate.local # ← change to your actual hostname or IP
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: optimustosca
+                port:
+                  name: http
+  # Uncomment for TLS:
+  # tls:
+  #   - hosts:
+  #       - tosca.swarmchestrate.local
+  #     secretName: optimustosca-tls
+
+---
+# ── HorizontalPodAutoscaler ────────────────────────────────────────────────────
+# Requires metrics-server to be running in the cluster.
+# K3s includes it by default — verify with: kubectl top nodes
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: optimustosca
+  namespace: swarmchestrate
+  labels:
+    app.kubernetes.io/name: optimustosca
+    app.kubernetes.io/component: autoscaler
+    app.kubernetes.io/part-of: swarmchestrate
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: optimustosca
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
