@@ -1,0 +1,340 @@
+tosca_definitions_version: tosca_2_0
+
+description: >
+  Swarmchestrate example blueprint — a 3-tier web application
+  (load balancer → web server → database) demonstrating TOSCA v2.0 features.
+
+metadata:
+  template_name: swarmchestrate-example
+  template_version: "1.0.0"
+  template_author: Swarmchestrate Team
+
+# ── Type definitions ──────────────────────────────────────────────────────────
+
+node_types:
+  SwarmNode:
+    description: Base node type for all Swarmchestrate-managed components
+    derived_from: tosca.nodes.Root
+    properties:
+      region:
+        type: string
+        description: Deployment region
+        default: eu-west-1
+      tags:
+        type: map
+        entry_schema:
+          type: string
+        required: false
+
+  SwarmWebServer:
+    description: An HTTP web server node managed by Swarmchestrate
+    derived_from: SwarmNode
+    properties:
+      port:
+        type: integer
+        default: 8080
+      tls_enabled:
+        type: boolean
+        default: false
+      worker_count:
+        type: integer
+        default: 4
+    attributes:
+      public_ip:
+        type: string
+      internal_ip:
+        type: string
+    capabilities:
+      http_endpoint:
+        type: tosca.capabilities.Endpoint.Public
+    requirements:
+      - database:
+          capability: tosca.capabilities.Endpoint.Database
+          relationship: tosca.relationships.ConnectsTo
+          count_range: [1, 1]
+    interfaces:
+      Standard:
+        type: tosca.interfaces.node.lifecycle.Standard
+        operations:
+          create:
+            description: Install the web server runtime
+            implementation:
+              primary: scripts/webserver/install.sh
+              dependencies:
+                - scripts/webserver/setup_env.sh
+                - scripts/common/utils.sh
+            inputs:
+              port:
+                type: integer
+                default: 8080
+              region:
+                type: string
+          configure:
+            description: Configure web server and connect to database
+            implementation: scripts/webserver/configure.sh
+            inputs:
+              db_host:
+                type: string
+              db_port:
+                type: integer
+              tls_enabled:
+                type: boolean
+            outputs:
+              service_url:
+                - SELF
+                - public_ip
+          start:
+            implementation: scripts/webserver/start.sh
+          stop:
+            implementation: scripts/webserver/stop.sh
+          delete:
+            implementation: scripts/webserver/uninstall.sh
+
+  SwarmDatabase:
+    description: A PostgreSQL-compatible database node
+    derived_from: SwarmNode
+    properties:
+      db_name:
+        type: string
+        required: true
+      db_user:
+        type: string
+        default: admin
+      db_port:
+        type: integer
+        default: 5432
+      storage_gb:
+        type: integer
+        default: 20
+    attributes:
+      connection_string:
+        type: string
+      endpoint:
+        type: string
+    capabilities:
+      database_endpoint:
+        type: tosca.capabilities.Endpoint.Database
+        properties:
+          port: 5432
+          protocol: tcp
+    interfaces:
+      Standard:
+        type: tosca.interfaces.node.lifecycle.Standard
+        operations:
+          create:
+            implementation:
+              primary: scripts/database/provision.sh
+              timeout: 300
+              operation_host: ORCHESTRATOR
+            inputs:
+              db_name:
+                type: string
+              storage_gb:
+                type: integer
+          configure:
+            implementation: scripts/database/init_schema.sh
+            inputs:
+              schema_file:
+                type: string
+                default: sql/schema.sql
+          start:
+            implementation: scripts/database/start.sh
+          stop:
+            implementation: scripts/database/stop.sh
+          delete:
+            implementation: scripts/database/teardown.sh
+
+  SwarmLoadBalancer:
+    description: Layer-7 load balancer distributing traffic to web servers
+    derived_from: SwarmNode
+    properties:
+      algorithm:
+        type: string
+        default: round_robin
+        # valid_values: [round_robin, least_connections, ip_hash]
+      health_check_path:
+        type: string
+        default: /healthz
+      health_check_interval:
+        type: integer
+        default: 30
+    attributes:
+      public_endpoint:
+        type: string
+    capabilities:
+      frontend:
+        type: tosca.capabilities.Endpoint.Public
+    requirements:
+      - backend:
+          capability: tosca.capabilities.Endpoint.Public
+          relationship: tosca.relationships.ConnectsTo
+          count_range: [1, 8]
+    interfaces:
+      Standard:
+        type: tosca.interfaces.node.lifecycle.Standard
+        operations:
+          create:
+            implementation: scripts/lb/provision.sh
+            inputs:
+              algorithm:
+                type: string
+          configure:
+            implementation: scripts/lb/configure_backends.sh
+            inputs:
+              backend_hosts:
+                type: list
+                entry_schema:
+                  type: string
+              health_check_path:
+                type: string
+            outputs:
+              public_endpoint:
+                - SELF
+                - public_endpoint
+          start:
+            implementation: scripts/lb/start.sh
+          stop:
+            implementation: scripts/lb/stop.sh
+          delete:
+            implementation: scripts/lb/teardown.sh
+
+# ── Service Template ───────────────────────────────────────────────────────────
+
+service_template:
+  description: 3-tier web application topology
+
+  inputs:
+    region:
+      type: string
+      description: Target deployment region
+      default: eu-west-1
+    app_name:
+      type: string
+      description: Application name used for resource tagging
+      default: swarmchestrate-app
+    db_name:
+      type: string
+      description: Database name
+      default: appdb
+    web_port:
+      type: integer
+      description: Web server listening port
+      default: 8080
+    web_replicas:
+      type: integer
+      description: Number of web server instances
+      default: 2
+
+  outputs:
+    app_endpoint:
+      description: Public URL of the application
+      value: { $get_attribute: [load-balancer, public_endpoint] }
+    db_connection:
+      description: Database connection string
+      value: { $get_attribute: [primary-database, connection_string] }
+
+  node_templates:
+
+    # ── Database ──────────────────────────────────────────────────────────────
+    primary-database:
+      type: SwarmDatabase
+      properties:
+        db_name: { $get_input: db_name }
+        db_user: appuser
+        db_port: 5432
+        storage_gb: 50
+        region: { $get_input: region }
+        tags:
+          tier: data
+          app: { $get_input: app_name }
+      interfaces:
+        Standard:
+          operations:
+            configure:
+              inputs:
+                schema_file: sql/v1_schema.sql
+
+    # ── Web Servers (count = 2 replicas) ──────────────────────────────────────
+    web-server:
+      type: SwarmWebServer
+      count: 2
+      directives: [create]
+      properties:
+        port: { $get_input: web_port }
+        tls_enabled: true
+        worker_count: 8
+        region: { $get_input: region }
+        tags:
+          tier: web
+          app: { $get_input: app_name }
+      requirements:
+        - database:
+            node: primary-database
+            capability: database_endpoint
+            relationship: tosca.relationships.ConnectsTo
+      interfaces:
+        Standard:
+          operations:
+            create:
+              inputs:
+                port: { $get_input: web_port }
+                region: { $get_input: region }
+            configure:
+              inputs:
+                db_host: { $get_attribute: [primary-database, endpoint] }
+                db_port: 5432
+                tls_enabled: true
+
+    # ── Load Balancer ─────────────────────────────────────────────────────────
+    load-balancer:
+      type: SwarmLoadBalancer
+      properties:
+        algorithm: least_connections
+        health_check_path: /healthz
+        health_check_interval: 15
+        region: { $get_input: region }
+        tags:
+          tier: frontend
+          app: { $get_input: app_name }
+      requirements:
+        - backend:
+            node: web-server
+            capability: http_endpoint
+            count: 2
+      interfaces:
+        Standard:
+          operations:
+            configure:
+              inputs:
+                backend_hosts:
+                  - { $get_attribute: [web-server, public_ip] }
+                health_check_path: /healthz
+
+  # ── Groups ───────────────────────────────────────────────────────────────────
+  groups:
+    web-tier:
+      type: tosca.groups.Root
+      description: All web-facing nodes
+      members:
+        - web-server
+        - load-balancer
+
+  # ── Policies ─────────────────────────────────────────────────────────────────
+  policies:
+    - auto-scaling:
+        type: tosca.policies.Scaling
+        description: Scale web-server instances between 2 and 8 based on CPU load
+        properties:
+          min_instances: 2
+          max_instances: 8
+          cooldown: 120
+        targets:
+          - web-server
+
+    - placement:
+        type: tosca.policies.Placement
+        description: Distribute instances across availability zones
+        properties:
+          strategy: spread
+        targets:
+          - web-tier

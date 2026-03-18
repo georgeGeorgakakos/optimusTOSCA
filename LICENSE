@@ -1,0 +1,49 @@
+MIT License
+
+Copyright (c) 2024 George Georgakakos — Swarmchestrate Project
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Third-party notices
+-------------------
+
+This software implements grammar and concepts defined in:
+
+  TOSCA Version 2.0
+  Committee Specification Draft 07, 9 October 2024
+  Copyright © OASIS Open 2024. All Rights Reserved.
+  https://docs.oasis-open.org/tosca/TOSCA/v2.0/csd07/TOSCA-v2.0-csd07.html
+  Distributed under the OASIS IPR Policy:
+  https://www.oasis-open.org/policies-guidelines/ipr/
+
+This software uses the following open-source packages at runtime:
+
+  js-yaml — MIT License
+  Copyright (c) 2011-2023 Vitaly Puzrin
+  https://github.com/nodeca/js-yaml
+
+The following packages are used as development dependencies only
+and are not distributed with the compiled application:
+
+  TypeScript — Apache License 2.0
+  Vite       — MIT License
+  ESLint     — MIT License
+  @typescript-eslint/* — MIT License

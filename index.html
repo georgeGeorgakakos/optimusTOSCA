@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Swarmchestrate · TOSCA v2.0 Parser</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=DM+Mono:wght@300;400;500&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600;9..144,700&display=swap" rel="stylesheet">
+
+<style>
+/* ─────────────────────────────────────────────────────────────────────────────
+   SWARMCHESTRATE — TOSCA v2.0 PARSER
+   White academic theme · George Georgakakos · Swarmchestrate Project
+───────────────────────────────────────────────────────────────────────────── */
+:root {
+  --bg:         #f7f8fa;
+  --bg3:        #f0f3f8;
+  --surface:    #ffffff;
+  --surface2:   #f4f6fb;
+  --border:     #e0e6f0;
+  --border2:    #c8d4e8;
+  --navy:       #0f2654;
+  --navy2:      #1a3a7a;
+  --blue:       #1e5bbf;
+  --blue2:      #2e7ad4;
+  --blue-light: rgba(30,91,191,.06);
+  --blue-mid:   rgba(30,91,191,.12);
+  --blue-glow:  rgba(30,91,191,.22);
+  --steel:      #4a6fa8;
+  --accent:     #e85d2f;
+  --ok:         #1a9c5b;
+  --warn:       #d97706;
+  --t:          #2d3f5a;
+  --t2:         #4a5e7a;
+  --t-dim:      #8a9cb8;
+  --t-hi:       #0f1e36;
+  --mono:       'DM Mono', monospace;
+  --sans:       'DM Sans', sans-serif;
+  --display:    'Fraunces', serif;
+  --radius:     4px;
+  --shadow:     0 1px 4px rgba(15,38,84,.08), 0 4px 16px rgba(15,38,84,.06);
+  --shadow-lg:  0 4px 12px rgba(15,38,84,.10), 0 12px 40px rgba(15,38,84,.08);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 13px; scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--t);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.55;
+  min-height: 100vh;
+}
+
+/* ── Header ── */
+header {
+  background: var(--navy);
+  border-bottom: 3px solid var(--blue);
+  position: sticky; top: 0; z-index: 100;
+}
+.header-top {
+  padding: 10px 32px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.logo-strip { display: flex; align-items: center; gap: 24px; }
+.logo-divider { width: 1px; height: 38px; background: rgba(255,255,255,.14); flex-shrink: 0; }
+
+/* All logos displayed as white silhouettes against the navy header */
+.logo-img {
+  display: block; width: auto; object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: .88; transition: opacity .2s;
+}
+.logo-img:hover { opacity: 1; }
+.logo-img.episey          { height: 44px; }
+.logo-img.imu             { height: 32px; }
+.logo-img.swarmchestrate  { height: 28px; }
+
+.header-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.header-title {
+  font-family: var(--display); font-size: 16px; font-weight: 600;
+  color: #fff; letter-spacing: .3px;
+}
+.header-author { font-size: 10px; color: rgba(255,255,255,.44); letter-spacing: .5px; }
+
+.header-nav {
+  padding: 7px 32px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.nav-left { display: flex; align-items: center; gap: 6px; }
+.nav-badge {
+  font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  padding: 3px 10px; border-radius: 2px; font-family: var(--mono);
+}
+.nb-tosca { background: rgba(30,91,191,.25); border: 1px solid rgba(30,91,191,.5); color: #7db8ff; }
+.nb-v2    { background: rgba(28,167,160,.15); border: 1px solid rgba(28,167,160,.4); color: #5dd4ce; }
+
+.status-pill {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10px; color: rgba(255,255,255,.4); letter-spacing: .5px;
+}
+.status-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #3ddc84; animation: pulse 2.5s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+/* ── Main ── */
+.app { position: relative; }
+.main { padding: 28px 32px; max-width: 1440px; margin: 0 auto; }
+
+.sl {
+  font-size: 9px; letter-spacing: 2.5px; text-transform: uppercase;
+  color: var(--t-dim); font-family: var(--mono);
+  margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+}
+.sl::before {
+  content: ''; display: block; width: 3px; height: 10px;
+  background: var(--blue); border-radius: 1px;
+}
+
+/* ── Upload ── */
+.upload-area-wrap {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
+}
+.upload-header {
+  padding: 14px 20px; border-bottom: 1px solid var(--border);
+  background: var(--surface2); display: flex; align-items: center; gap: 10px;
+}
+.upload-header-title {
+  font-family: var(--display); font-size: 15px; font-weight: 600; color: var(--navy);
+}
+.upload-header-sub { font-size: 11px; color: var(--t-dim); margin-left: auto; }
+
+.dz {
+  padding: 52px 32px; display: flex; flex-direction: column; align-items: center;
+  gap: 14px; cursor: pointer; transition: background .2s;
+  position: relative; background: white;
+}
+.dz::before {
+  content: ''; position: absolute; inset: 14px;
+  border: 2px dashed var(--border2); border-radius: var(--radius);
+  pointer-events: none; transition: border-color .2s;
+}
+.dz:hover::before, .dz.over::before { border-color: var(--blue); }
+.dz:hover, .dz.over { background: var(--blue-light); }
+
+.dz-icon {
+  width: 46px; height: 46px; color: var(--blue);
+  opacity: .55; transition: opacity .2s, transform .2s;
+}
+.dz:hover .dz-icon { opacity: 1; transform: translateY(-3px); }
+
+.dz-title {
+  font-family: var(--display); font-size: 18px; font-weight: 600; color: var(--navy);
+}
+.dz-sub { font-size: 12px; color: var(--t-dim); }
+.dz-types { display: flex; gap: 6px; margin-top: 4px; }
+.dz-tag {
+  font-size: 9px; font-family: var(--mono); padding: 2px 9px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--steel); letter-spacing: .5px; border-radius: 2px;
+}
+input[type=file] { display: none; }
+
+/* ── Parsed view ── */
+#parsedView { display: none; }
+
+.stats {
+  display: grid; grid-template-columns: repeat(auto-fill,minmax(120px,1fr));
+  gap: 10px; margin-bottom: 20px;
+}
+.stat {
+  background: var(--surface); border: 1px solid var(--border);
+  border-top: 3px solid var(--blue); padding: 13px 16px;
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  transition: box-shadow .15s, transform .15s;
+}
+.stat:hover { box-shadow: var(--shadow-lg); transform: translateY(-1px); }
+.stat-lbl {
+  font-size: 8px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--t-dim); font-family: var(--mono);
+}
+.stat-val {
+  font-family: var(--display); font-size: 28px; font-weight: 700;
+  color: var(--navy); line-height: 1.1; margin-top: 4px;
+}
+.stat-sub { font-size: 9px; color: var(--t-dim); margin-top: 2px; }
+
+.vbar { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+.vtag {
+  font-size: 10px; padding: 5px 14px; border: 1px solid;
+  border-radius: var(--radius); font-family: var(--mono);
+  display: flex; align-items: center; gap: 6px;
+}
+.vtag.ok   { border-color: rgba(26,156,91,.3);  color: var(--ok);     background: rgba(26,156,91,.06); }
+.vtag.err  { border-color: rgba(232,93,47,.3);  color: var(--accent); background: rgba(232,93,47,.06); }
+.vtag.warn { border-color: rgba(217,119,6,.3);  color: var(--warn);   background: rgba(217,119,6,.06); }
+
+.layout { display: grid; grid-template-columns: 280px 1fr; gap: 18px; }
+
+/* ── Sidebar ── */
+.sidebar { display: flex; flex-direction: column; gap: 3px; }
+.file-bar {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 14px; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow);
+}
+.file-bar .fn {
+  color: var(--blue); font-size: 11px; font-family: var(--mono);
+  flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.clear-btn {
+  font-family: var(--mono); font-size: 9px; padding: 3px 10px;
+  background: none; border: 1px solid var(--border2); color: var(--t-dim);
+  cursor: pointer; letter-spacing: .5px; border-radius: 2px; transition: all .15s;
+}
+.clear-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.sb-sect {
+  font-size: 8px; letter-spacing: 2.5px; text-transform: uppercase;
+  color: var(--t-dim); padding: 8px 4px 4px; font-family: var(--mono);
+}
+.ni {
+  padding: 9px 13px; background: var(--surface);
+  border: 1px solid var(--border); border-left: 3px solid transparent;
+  cursor: pointer; display: flex; align-items: center; gap: 10px;
+  transition: all .15s; border-radius: var(--radius); margin-bottom: 2px;
+}
+.ni:hover  { background: var(--blue-light); border-color: var(--border2); border-left-color: var(--blue2); }
+.ni.active { background: var(--blue-light); border-color: var(--blue-mid); border-left-color: var(--blue); box-shadow: var(--shadow); }
+.ni-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.ni-name {
+  font-size: 12px; color: var(--t);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;
+}
+.ni.active .ni-name { color: var(--blue); font-weight: 600; }
+.ni-badge {
+  font-size: 8px; font-family: var(--mono); padding: 1px 6px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--t-dim); border-radius: 2px;
+}
+
+/* ── Detail ── */
+.detail { display: flex; flex-direction: column; gap: 14px; }
+.empty-detail {
+  padding: 80px 0; text-align: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.empty-detail .glyph { font-size: 38px; opacity: .12; margin-bottom: 14px; }
+.empty-detail p { font-family: var(--display); font-size: 15px; color: var(--t-dim); }
+
+/* ── Cards ── */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
+}
+.card-hd {
+  padding: 11px 16px; border-bottom: 1px solid var(--border);
+  background: var(--surface2); display: flex; align-items: center; justify-content: space-between;
+}
+.card-title {
+  font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--navy);
+  display: flex; align-items: center; gap: 8px;
+}
+.card-title svg { width: 14px; height: 14px; color: var(--blue); flex-shrink: 0; }
+.card-body { padding: 16px; }
+
+.type-pill {
+  font-size: 9px; font-family: var(--mono); padding: 2px 8px;
+  letter-spacing: .5px; border: 1px solid; border-radius: 2px;
+}
+
+/* ── Property grid ── */
+.pg {
+  display: grid; grid-template-columns: 160px 1fr; gap: 1px;
+  background: var(--border); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+.pk, .pv { padding: 7px 12px; }
+.pk { color: var(--t-dim); font-size: 11px; font-family: var(--mono); background: var(--surface2); }
+.pv { color: var(--t); font-size: 11px; background: var(--surface); word-break: break-all; }
+.pv.ac { color: var(--blue);  }
+.pv.ok { color: var(--ok);   }
+.pv.yl { color: var(--warn); }
+.pv.pr { color: var(--steel);}
+
+/* ── Interfaces ── */
+.ifaces { display: flex; flex-direction: column; gap: 10px; }
+.ifb { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.ifb-hd {
+  padding: 10px 14px; display: flex; align-items: center; gap: 10px;
+  cursor: pointer; user-select: none; border-bottom: 1px solid var(--border);
+  background: var(--surface2); transition: background .15s;
+}
+.ifb-hd:hover { background: var(--blue-light); }
+.ifb-name { font-size: 12px; font-weight: 600; color: var(--navy); flex: 1; }
+.ifb-cnt {
+  font-size: 9px; font-family: var(--mono); padding: 2px 7px;
+  background: var(--surface); border: 1px solid var(--border2);
+  color: var(--t-dim); border-radius: 2px;
+}
+.chev { width: 11px; height: 11px; color: var(--t-dim); transition: transform .2s; flex-shrink: 0; }
+.ifb.collapsed .chev { transform: rotate(-90deg); }
+.ops-list { padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg3); }
+.ifb.collapsed .ops-list { display: none; }
+
+/* ── Op card ── */
+.op-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.op-hd {
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px;
+  border-bottom: 1px solid var(--border); background: var(--surface2);
+}
+.op-badge {
+  font-size: 8px; font-weight: 700; font-family: var(--mono); letter-spacing: 1px;
+  padding: 2px 8px; background: var(--blue-light); border: 1px solid var(--blue-mid);
+  color: var(--blue); border-radius: 2px;
+}
+.notif-badge {
+  font-size: 8px; font-weight: 700; font-family: var(--mono); letter-spacing: 1px;
+  padding: 2px 8px; background: rgba(74,111,168,.10); border: 1px solid rgba(74,111,168,.25);
+  color: var(--steel); border-radius: 2px;
+}
+.op-name { font-size: 12px; font-weight: 500; color: var(--t-hi); flex: 1; }
+.op-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.op-impl {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.impl-lbl {
+  font-size: 8px; font-family: var(--mono); letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--t-dim); flex-shrink: 0;
+}
+.impl-val {
+  font-size: 11px; font-family: var(--mono); color: var(--ok);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ── Tables ── */
+.it { width: 100%; border-collapse: collapse; }
+.it th {
+  font-size: 8px; font-family: var(--mono); letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--t-dim); padding: 5px 9px; text-align: left;
+  background: var(--surface2); border: 1px solid var(--border);
+}
+.it td {
+  font-size: 11px; padding: 5px 9px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--t);
+}
+.it td.k  { color: var(--t-dim); font-family: var(--mono); }
+.it td.ty { color: var(--blue2); font-family: var(--mono); }
+
+/* ── Actions ── */
+.op-actions { display: flex; gap: 7px; margin-top: 4px; }
+.card-actions {
+  padding: 11px 16px; border-top: 1px solid var(--border);
+  background: var(--surface2); display: flex; gap: 8px; flex-wrap: wrap;
+}
+
+/* ── Buttons ── */
+.btn {
+  font-family: var(--sans); font-size: 11px; font-weight: 500;
+  padding: 6px 14px; border: 1px solid var(--border2);
+  background: var(--surface); color: var(--t); cursor: pointer;
+  letter-spacing: .2px; border-radius: var(--radius);
+  display: flex; align-items: center; gap: 5px; transition: all .15s;
+}
+.btn:hover { background: var(--blue-light); border-color: var(--blue2); color: var(--blue); }
+.btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+.btn.primary:hover { background: var(--navy2); border-color: var(--navy2); box-shadow: 0 2px 12px var(--blue-glow); }
+.btn.sm { font-size: 10px; padding: 4px 10px; }
+.btn.danger { border-color: rgba(232,93,47,.3); color: rgba(232,93,47,.7); }
+.btn.danger:hover { background: rgba(232,93,47,.06); border-color: var(--accent); color: var(--accent); }
+
+.toggle-link {
+  font-size: 10px; font-family: var(--mono); color: var(--t-dim);
+  cursor: pointer; letter-spacing: .5px; transition: color .15s;
+}
+.toggle-link:hover { color: var(--blue); }
+
+/* ── Requirements ── */
+.req-block {
+  padding: 7px 11px; background: var(--bg3); border: 1px solid var(--border);
+  border-radius: var(--radius); display: flex; align-items: center; gap: 9px; margin-bottom: 4px;
+}
+.req-name   { font-size: 11px; font-family: var(--mono); color: var(--blue2); flex-shrink: 0; min-width: 80px; }
+.req-arrow  { font-size: 10px; color: var(--t-dim); }
+.req-target { font-size: 11px; color: var(--ok); }
+
+/* ── Toast ── */
+.toast {
+  position: fixed; bottom: 24px; right: 24px;
+  background: var(--navy); border-left: 3px solid var(--blue);
+  padding: 11px 20px; font-size: 12px; color: #fff;
+  z-index: 999; border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  animation: slide-in .2s ease; max-width: 320px;
+}
+@keyframes slide-in { from{transform:translateX(14px);opacity:0} to{transform:none;opacity:1} }
+
+/* ── Footer ── */
+footer {
+  background: var(--navy); border-top: 3px solid var(--blue);
+  padding: 20px 32px; margin-top: 60px;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 16px;
+}
+.footer-logos { display: flex; align-items: center; gap: 24px; }
+.footer-logo {
+  display: block; width: auto; object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: .58; transition: opacity .2s;
+}
+.footer-logo:hover { opacity: .88; }
+.footer-logo.episey          { height: 32px; }
+.footer-logo.imu             { height: 24px; }
+.footer-logo.swarmchestrate  { height: 20px; }
+.footer-divider { width: 1px; height: 28px; background: rgba(255,255,255,.12); }
+
+.footer-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.footer-title  { font-family: var(--display); font-size: 13px; font-weight: 600; color: rgba(255,255,255,.78); }
+.footer-sub    { font-size: 10px; color: rgba(255,255,255,.35); letter-spacing: .3px; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--blue); }
+
+/* ── Responsive ── */
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  .main { padding: 16px; }
+  .header-top, .header-nav, footer { padding-left: 16px; padding-right: 16px; }
+  .logo-strip { gap: 14px; }
+  .logo-img.episey         { height: 36px; }
+  .logo-img.imu            { height: 26px; }
+  .logo-img.swarmchestrate { height: 22px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════ HEADER ══ -->
+<header>
+  <div class="header-top">
+
+    <!-- Logos — served from public/assets/ by Vite (dev) and copied to dist/ on build -->
+    <div class="logo-strip">
+
+      <img
+        src="/assets/logo-episey.png"
+        class="logo-img episey"
+        alt="EPISEY – ICCS"
+        title="EPISEY – Institute for Communication & Computer Systems"
+      >
+
+      <div class="logo-divider"></div>
+
+      <img
+        src="/assets/logo-imu.png"
+        class="logo-img imu"
+        alt="IMU"
+        title="International Mathematical Union"
+      >
+
+      <div class="logo-divider"></div>
+
+      <img
+        src="/assets/logo-swarmchestrate.png"
+        class="logo-img swarmchestrate"
+        alt="Swarmchestrate"
+        title="Swarmchestrate Project"
+      >
+
+    </div>
+
+    <div class="header-meta">
+      <div class="header-title">TOSCA Blueprint Parser</div>
+      <div class="header-author">George Georgakakos &nbsp;·&nbsp; Swarmchestrate Project</div>
+    </div>
+
+  </div>
+
+  <div class="header-nav">
+    <div class="nav-left">
+      <span class="nav-badge nb-tosca">TOSCA v2.0</span>
+      <span class="nav-badge nb-v2">OASIS CSD07</span>
+    </div>
+    <div class="status-pill">
+      <div class="status-dot"></div>
+      PARSER READY
+    </div>
+  </div>
+</header>
+
+
+<!-- ════════════════════════════════════════════════════════ APP ══ -->
+<div class="app">
+  <div class="main">
+
+    <!-- Upload section -->
+    <div id="uploadSection">
+      <div class="upload-area-wrap">
+        <div class="upload-header">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+               stroke="var(--blue)" stroke-width="1.5">
+            <rect x="1" y="2" width="14" height="12" rx="1"/>
+            <path d="M5 2V1h6v1M8 6v4M6 8l2-2 2 2"/>
+          </svg>
+          <span class="upload-header-title">Upload TOSCA Blueprint</span>
+          <span class="upload-header-sub">
+            TOSCA v2.0 (<code style="background:var(--bg3);border:1px solid var(--border);padding:1px 5px;border-radius:2px;font-size:10px">service_template</code>)
+            and v1.x (<code style="background:var(--bg3);border:1px solid var(--border);padding:1px 5px;border-radius:2px;font-size:10px">topology_template</code>) supported
+          </span>
+        </div>
+
+        <div class="dz" id="dz">
+          <svg class="dz-icon" viewBox="0 0 48 48" fill="none"
+               stroke="currentColor" stroke-width="1.5">
+            <path d="M24 30V16M17 23l7-7 7 7"/>
+            <rect x="6" y="6" width="36" height="36" rx="3"/>
+            <path d="M14 38h20"/>
+          </svg>
+          <div class="dz-title">Drop your TOSCA file here</div>
+          <div class="dz-sub">or click anywhere in this area to browse</div>
+          <div class="dz-types">
+            <span class="dz-tag">.yaml</span>
+            <span class="dz-tag">.yml</span>
+            <span class="dz-tag">.tosca</span>
+            <span class="dz-tag">.json</span>
+          </div>
+          <input type="file" id="fi" accept=".yaml,.yml,.tosca,.json">
+        </div>
+      </div>
+    </div>
+
+    <!-- Parsed view — populated entirely by src/main.ts -->
+    <div id="parsedView">
+      <div class="stats" id="statsRow"></div>
+      <div class="vbar"  id="vbar"></div>
+      <div class="layout">
+        <div class="sidebar" id="sidebar"></div>
+        <div class="detail"  id="detail">
+          <div class="empty-detail">
+            <div class="glyph">◈</div>
+            <p>Select a node from the sidebar to inspect it</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════ FOOTER ══ -->
+<footer>
+  <div class="footer-logos">
+    <img src="/assets/logo-episey.png"
+         class="footer-logo episey"
+         alt="EPISEY ICCS">
+    <div class="footer-divider"></div>
+    <img src="/assets/logo-imu.png"
+         class="footer-logo imu"
+         alt="IMU">
+    <div class="footer-divider"></div>
+    <img src="/assets/logo-swarmchestrate.png"
+         class="footer-logo swarmchestrate"
+         alt="Swarmchestrate">
+  </div>
+
+  <div class="footer-right">
+    <div class="footer-title">Swarmchestrate TOSCA Parser</div>
+    <div class="footer-sub">
+      Author: George Georgakakos &nbsp;&middot;&nbsp; OASIS TOSCA v2.0 CSD07
+    </div>
+  </div>
+</footer>
+
+
+<!-- ════════════════════════════════════════════════════════ ENTRY POINT ══
+     Vite resolves this TypeScript module at build time.
+     All parser logic, component rendering and event wiring lives in src/.
+══════════════════════════════════════════════════════════════════════════ -->
+<script type="module" src="/src/main.ts"></script>
+
+</body>
+</html>
